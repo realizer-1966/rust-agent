@@ -141,6 +141,11 @@ impl Soul {
     pub fn taste_prompt(&self, name: &str, owner: &str) -> String {
         replace_vars(&self.taste, name, owner)
     }
+
+    /// Return the raw soul identity text for display.
+    pub fn soul_prompt(&self) -> &str {
+        &self.soul
+    }
 }
 
 fn load_or_init(path: &Path, template: &str) -> String {

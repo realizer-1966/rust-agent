@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::fs;
+use std::io::{self, Write, BufRead};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -54,8 +55,8 @@ impl Default for Config {
             soul_dir: base.join("soul"),
             data_dir: base.join("data"),
             ollama: OllamaConfig {
-                url: "https://ollama.com/v1".to_string(),
-                model: "gpt-oss:120b".to_string(),
+                url: "https://api.openai.com/v1".to_string(),
+                model: "gpt-4o-mini".to_string(),
                 api_key: None,
                 max_steps: 25,
             },
@@ -117,43 +118,40 @@ impl Config {
 
 pub fn run_setup(path: &Path) -> anyhow::Result<()> {
     let mut config = Config::default();
+    let stdin = io::stdin();
+    let mut reader = stdin.lock();
 
     println!("=== rust-agent setup ===\n");
 
-    print!("Agent name [{}]: ", config.agent_name);
-    flush_stdout();
-    config.agent_name = read_line_or_default(&config.agent_name);
-
-    print!("Your name [{}]: ", config.owner);
-    flush_stdout();
-    config.owner = read_line_or_default(&config.owner);
-
-    print!("Ollama URL [{}]: ", config.ollama.url);
-    flush_stdout();
-    config.ollama.url = read_line_or_default(&config.ollama.url);
-
-    print!("Model [{}]: ", config.ollama.model);
-    flush_stdout();
-    config.ollama.model = read_line_or_default(&config.ollama.model);
+    config.agent_name = prompt_default(&mut reader, &format!("Agent name [{}]", config.agent_name), &config.agent_name)?;
+    config.owner = prompt_default(&mut reader, &format!("Your name [{}]", config.owner), &config.owner)?;
+    config.ollama.url = prompt_default(&mut reader, &format!("Ollama/API URL [{}]", config.ollama.url), &config.ollama.url)?;
+    config.ollama.model = prompt_default(&mut reader, &format!("Model [{}]", config.ollama.model), &config.ollama.model)?;
 
     print!("Ollama API key (optional, press Enter to skip): ");
-    flush_stdout();
-    let key = read_line();
+    io::stdout().flush()?;
+    let mut key = String::new();
+    reader.read_line(&mut key)?;
+    let key = key.trim().to_string();
     if !key.is_empty() {
         config.ollama.api_key = Some(key);
     }
 
     print!("Enable Telegram? (y/n) [n]: ");
-    flush_stdout();
-    let tg = read_line();
+    io::stdout().flush()?;
+    let mut tg = String::new();
+    reader.read_line(&mut tg)?;
     if tg.trim().eq_ignore_ascii_case("y") {
         config.telegram.enabled = true;
         print!("Bot token: ");
-        flush_stdout();
-        config.telegram.bot_token = read_line();
+        io::stdout().flush()?;
+        let mut token = String::new();
+        reader.read_line(&mut token)?;
+        config.telegram.bot_token = token.trim().to_string();
         print!("Your Telegram user ID: ");
-        flush_stdout();
-        let uid = read_line();
+        io::stdout().flush()?;
+        let mut uid = String::new();
+        reader.read_line(&mut uid)?;
         if let Ok(id) = uid.trim().parse::<i64>() {
             config.telegram.allowed_users.push(id);
         }
@@ -169,6 +167,19 @@ pub fn run_setup(path: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
+fn prompt_default(reader: &mut io::StdinLock, prompt: &str, default: &str) -> io::Result<String> {
+    print!("{}: ", prompt);
+    io::stdout().flush()?;
+    let mut input = String::new();
+    reader.read_line(&mut input)?;
+    let trimmed = input.trim();
+    if trimmed.is_empty() {
+        Ok(default.to_string())
+    } else {
+        Ok(trimmed.to_string())
+    }
+}
+
 fn expand_tilde(path: &Path) -> PathBuf {
     let s = path.to_string_lossy();
     if s.starts_with("~/") {
@@ -177,26 +188,4 @@ fn expand_tilde(path: &Path) -> PathBuf {
         }
     }
     path.to_path_buf()
-}
-
-fn read_line() -> String {
-    use std::io::Read;
-    let mut input = String::new();
-    std::io::stdin().read_to_string(&mut input).unwrap_or(0);
-    // stdin reads until EOF in this mode; use a simpler approach
-    input.trim().to_string()
-}
-
-fn read_line_or_default(default: &str) -> String {
-    use std::io::{stdin, stdout, Write};
-    let mut input = String::new();
-    stdout().flush().ok();
-    stdin().read_line(&mut input).ok();
-    let trimmed = input.trim();
-    if trimmed.is_empty() { default.to_string() } else { trimmed.to_string() }
-}
-
-fn flush_stdout() {
-    use std::io::Write;
-    std::io::stdout().flush().ok();
 }

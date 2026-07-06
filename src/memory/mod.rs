@@ -1,4 +1,3 @@
-use crate::config::Config;
 use rusqlite::Connection;
 use std::path::Path;
 
@@ -58,15 +57,24 @@ impl MemoryStore {
     }
 
     pub fn retrieve_relevant(&self, query: &str, limit: usize) -> Vec<String> {
-        let tokens: Vec<&str> = query.split_whitespace()
+        // Tokenize: lowercase, strip punctuation, filter short tokens
+        let tokens: Vec<String> = query
+            .to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
             .filter(|t| t.len() > 2)
+            .map(|t| t.to_string())
             .collect();
 
         if tokens.is_empty() {
             return Vec::new();
         }
 
-        let fts_query = tokens.join(" OR ");
+        // Build FTS5 query: wrap each token in quotes to avoid operator interpretation
+        let fts_query: String = tokens.iter()
+            .map(|t| format!("\"{}\"", t))
+            .collect::<Vec<_>>()
+            .join(" OR ");
+
         let mut stmt = match self.conn.prepare(
             "SELECT m.content FROM memories m
              JOIN memories_fts fts ON m.rowid = fts.rowid
@@ -74,7 +82,10 @@ impl MemoryStore {
              ORDER BY rank LIMIT ?2",
         ) {
             Ok(s) => s,
-            Err(_) => return Vec::new(),
+            Err(e) => {
+                tracing::debug!("FTS5 query failed: {}", e);
+                return Vec::new();
+            }
         };
 
         let rows = stmt.query_map(rusqlite::params![fts_query, limit as i64], |row| {
@@ -83,7 +94,10 @@ impl MemoryStore {
 
         match rows {
             Ok(iter) => iter.filter_map(|r| r.ok()).collect(),
-            Err(_) => Vec::new(),
+            Err(e) => {
+                tracing::debug!("FTS5 rows failed: {}", e);
+                Vec::new()
+            }
         }
     }
 
