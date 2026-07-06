@@ -1,0 +1,49 @@
+[package]
+name = "rust-agent"
+version = "0.1.0"
+edition = "2021"
+authors = ["realizer-1966"]
+description = "Soul-driven lightweight AI agent in Rust with Ollama Cloud, CLI, Telegram, and web dashboard"
+license = "MIT"
+
+[dependencies]
+# Async runtime
+tokio = { version = "1", features = ["full"] }
+# HTTP client
+reqwest = { version = "0.12", features = ["json", "stream"] }
+# Serialization
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# CLI
+rustyline = "14"
+clap = { version = "4", features = ["derive"] }
+# Web framework
+axum = "0.7"
+tower = "0.5"
+tower-http = { version = "0.6", features = ["fs", "cors"] }
+# Telegram
+teloxide = { version = "0.13", default-features = false, features = ["rustls", "ctrlc_handler"] }
+# Database
+rusqlite = { version = "0.32", features = ["bundled"] }
+# Logging
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+# Config
+toml = "0.8"
+# Misc
+uuid = { version = "1", features = ["v4"] }
+chrono = { version = "0.4", features = ["serde"] }
+regex = "1"
+dirs = "5"
+anyhow = "1"
+thiserror = "1"
+async-trait = "0.1"
+ futures = "0.3"
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
+
+[profile.dev]
+opt-level = 0

@@ -1,0 +1,5 @@
+/target
+~/.rust-agent/
+*.db
+*.db-journal
+.env
